@@ -79,19 +79,19 @@ print(imagens.shape)  # (batch, 3, 32, 32), salvo se resize estiver configurado
 print(rotulos.shape)  # (batch,)
 ```
 
-O aumento de dados é aplicado apenas ao treino. Validação (e teste, quando a
-avaliação final for implementada) recebe apenas redimensionamento opcional,
-conversão para tensor e normalização. Para imagens CIFAR-10 em RGB, a
-normalização padrão usa média `(0.4914, 0.4822, 0.4465)` e desvio
-`(0.2470, 0.2435, 0.2616)`. Modelos pré-treinados podem selecionar a
+O aumento de dados é aplicado apenas ao treino. Validação e teste recebem apenas
+redimensionamento opcional, conversão para tensor e normalização. Para imagens
+CIFAR-10 em RGB, a normalização padrão usa média `(0.4914, 0.4822, 0.4465)` e
+desvio `(0.2470, 0.2435, 0.2616)`. Modelos pré-treinados podem selecionar a
 normalização ImageNet e um redimensionamento, por exemplo `resize=224`.
 
 ## Reprodutibilidade
 
 Use `set_seed(config.seed)` antes de iniciar cada experimento. A semente padrão
 é 42 e o split estratificado também usa 42. Não regenere nem altere o split
-entre experimentos. O conjunto de teste deve permanecer separado até a seleção
-das configurações finais pela validação.
+entre experimentos. O conjunto de teste permanece separado até a seleção das
+configurações finais pela validação. A medição dele fica em
+`scripts/eval_test.py` e não roda dentro do treino.
 
 ## Treinar e validar um modelo
 
@@ -142,7 +142,7 @@ python scripts/smoke_test.py --fast
 
 A CNN da Pessoa 2 está definida em `src/models/cnn.py`. A configuração de treino
 em `scripts/own_cnn_config.py` usa seed 42, Adam com learning rate `0.001`,
-weight decay `0.0001`, batch 128, 30 épocas, scheduler cosine, augmentation e
+weight decay `0.0001`, batch 128, 50 épocas, scheduler cosine, augmentation e
 normalização CIFAR-10. O loop compartilhado usa `CrossEntropyLoss`.
 
 Com o ambiente virtual ativado e a partir da raiz do repositório, rode:
@@ -163,7 +163,7 @@ O script executa quatro treinos completos, todos com os mesmos hiperparâmetros:
 Todos usam BatchNorm. O parâmetro `use_batch_norm=False` pode ser passado ao
 construtor `BaselineCNN` para desativá-lo. Os resultados de cada treino são
 salvos em `results/runs/`, os gráficos em `results/plots/` e o melhor checkpoint
-em `checkpoints/`. Como cada treino usa 30 épocas e o conjunto completo, a
+em `checkpoints/`. Como cada treino usa 50 épocas e o conjunto completo, a
 execução pode levar vários minutos por modelo, especialmente em CPU.
 
 Para testar somente o formato dos logits (entrada CIFAR-10 produzindo 10
@@ -178,6 +178,73 @@ Para executar todos os testes do repositório:
 ```powershell
 python -m unittest discover -s tests
 ```
+
+## MobileNetV2
+
+A MobileNetV2 da Pessoa 5 está definida em `src/transfer.py`. O treino usa os
+hiperparâmetros de `scripts/own_cnn_config.py`: seed 42, Adam com learning rate
+`0.001`, weight decay `0.0001`, batch 128, 50 épocas, scheduler cosine,
+augmentation e `CrossEntropyLoss`. A entrada muda para 224×224 com a
+normalização do ImageNet, porque os pesos `IMAGENET1K_V1` foram treinados
+assim. A última camada linear passa de 1000 para 10 classes.
+
+Com o ambiente virtual ativado e a partir da raiz do repositório, rode uma
+estratégia:
+
+```powershell
+python scripts/run_mobilenet_experiments.py frozen
+python scripts/run_mobilenet_experiments.py partial
+python scripts/run_mobilenet_experiments.py finetune
+python scripts/run_mobilenet_experiments.py scratch
+```
+
+Sem argumento, o script treina as quatro, nesta ordem. A primeira execução com
+pesos do ImageNet baixa o arquivo do modelo.
+
+| Estratégia | O que é treinado |
+|---|---|
+| `frozen` | Só a camada nova, 12.810 parâmetros. O BatchNorm congelado permanece em avaliação. |
+| `partial` | A partir de `features[14]`, mais a camada nova: 1.694.154 parâmetros. |
+| `finetune` | Os 2.236.682 parâmetros, a partir dos pesos do ImageNet. |
+| `scratch` | Os 2.236.682 parâmetros, a partir de pesos aleatórios. |
+
+Os nomes dos experimentos são `p5_mobilenetv2_frozen`, `p5_mobilenetv2_partial`,
+`p5_mobilenetv2_finetune` e `p5_mobilenetv2_scratch`. Cada um grava o JSON em
+`results/runs/`, as curvas em `results/plots/` e o checkpoint da melhor
+validação em `checkpoints/`. Em 224×224, uma estratégia de 50 épocas leva em
+torno de uma a duas horas e meia numa Tesla T4. Na CPU do Windows o mesmo
+treino não é prático.
+
+Para testar o formato da saída e quais parâmetros ficam treináveis, sem baixar
+os pesos do ImageNet:
+
+```powershell
+python -m unittest tests.test_transfer
+```
+
+## Avaliação no conjunto de teste
+
+`scripts/eval_test.py` mede um checkpoint já escolhido pela validação. Não
+treina e não compara estratégias. Use somente a melhor CNN própria, a melhor
+estratégia da arquitetura 1 e a melhor estratégia da MobileNetV2.
+
+O checkpoint do ajuste fino da MobileNetV2, a partir da raiz do repositório:
+
+```powershell
+python scripts/eval_test.py --checkpoint checkpoints/p5_mobilenetv2_finetune_best.pt
+```
+
+O padrão desse comando é `--model mobilenet --strategy finetune`, com entrada
+224×224 e normalização ImageNet. Para uma CNN já selecionada:
+
+```powershell
+python scripts/eval_test.py --model cnn --experiment cnn_baseline --checkpoint checkpoints/cnn_baseline_best.pt
+```
+
+`--experiment` aceita `cnn_baseline`, `cnn_deep`, `cnn_wide` e `cnn_dropout`.
+A primeira execução baixa o CIFAR-10 oficial de teste, se `data/` ainda não
+tiver o conjunto. O script imprime a acurácia, a perda e a matriz de confusão.
+Arquivos `.pt` não entram no Git.
 
 ## Nomes de experimentos
 
