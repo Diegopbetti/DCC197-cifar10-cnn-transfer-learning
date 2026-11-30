@@ -131,29 +131,87 @@ pela validação. Os hiperparâmetros finais da CNN própria e de cada modelo
 pré-treinado são apresentados nas subseções correspondentes.
 
 \subsection{CNN própria e modelo baseline}
-% Instruções da especificação:
-% Descreva a arquitetura baseline desenvolvida, incluindo número de camadas,
-% filtros, kernels, funções de ativação, pooling, camadas totalmente conectadas,
-% Batch Normalization e Dropout (quando aplicáveis) e número total de parâmetros.
-% Descreva também a função de perda, o otimizador, os hiperparâmetros e as
-% decisões tomadas para o treinamento. Justifique as escolhas sempre que possível.
 
-[Descrição da arquitetura baseline e dos hiperparâmetros.]
+A arquitetura baseline foi desenvolvida utilizando a biblioteca PyTorch, sendo composta por três estágios convolucionais responsáveis pela extração progressiva de características das imagens. Cada estágio contém duas camadas convolucionais com filtros de dimensão $3 \times 3$ e preenchimento (\textit{padding}) igual a 1, preservando as dimensões espaciais dos mapas de características após as convoluções. As quantidades de filtros aumentam progressivamente entre os estágios, sendo utilizados 32, 64 e 128 filtros, respectivamente.
+
+Após cada camada convolucional, são aplicadas operações de Batch Normalization e a função de ativação ReLU. A normalização tem como objetivo contribuir para a estabilidade do treinamento, enquanto a ReLU introduz não linearidade à rede, permitindo o aprendizado de representações mais complexas. Ao final de cada estágio, é aplicada uma operação de Max Pooling com janela $2 \times 2$ e \textit{stride} 2, reduzindo pela metade as dimensões espaciais dos mapas de características.
+
+Considerando imagens de entrada com resolução de $32 \times 32$ pixels e três canais de cores (RGB), as dimensões espaciais são progressivamente reduzidas de $32 \times 32$ para $16 \times 16$, $8 \times 8$ e, finalmente, $4 \times 4$. Simultaneamente, a quantidade de canais aumenta de 3 para 32, 64 e 128.
+
+Após a etapa de extração de características, utiliza-se o \textit{Adaptive Average Pooling}, configurado para produzir mapas de dimensão $1 \times 1$. Essa operação calcula a média dos valores espaciais de cada mapa de características, resultando em um vetor de 128 elementos. Em seguida, o vetor é encaminhado ao classificador, composto por uma camada Dropout com taxa de 0,5, uma camada totalmente conectada com 256 neurônios, seguida pela função de ativação ReLU, e uma camada de saída com 10 neurônios, correspondentes às classes do conjunto de dados CIFAR-10. A camada de saída produz os valores (*logits*) utilizados para determinar a classe prevista.
+
+A arquitetura completa possui aproximadamente 323.050 parâmetros treináveis, considerando a configuração padrão. A utilização de duas convoluções por estágio, o aumento progressivo da quantidade de filtros e a redução espacial por meio do Max Pooling foram decisões adotadas para permitir a extração hierárquica de características, enquanto o Dropout foi empregado como mecanismo de regularização do classificador.
 
 % TABELA DE EXEMPLO: adapte a estrutura à arquitetura efetivamente implementada;
 % adicione, remova ou altere linhas e colunas conforme necessário.
 \begin{table}[H]
 \centering
-\caption{Exemplo de organização da arquitetura baseline da CNN própria.}
+\caption{Arquitetura da CNN própria utilizada como baseline.}
 \label{tab:baseline}
 \small
 \begin{tabular}{llll}
 \toprule
 Camada & Configuração & Dimensão de saída & Parâmetros\\
 \midrule
-Camada 1 & [Configuração] & [Dimensão] & [Número]\\
-Camada 2 & [Configuração] & [Dimensão] & [Número]\\
-Adicionar linhas conforme necessário & & &\\
+Entrada & Imagem RGB & $3 \times 32 \times 32$ & 0\\
+Conv2D 1 & $3 \times 3$, 32 filtros & $32 \times 32 \times 32$ & 864\\
+BatchNorm + ReLU & 32 canais & $32 \times 32 \times 32$ & 64\\
+Conv2D 2 & $3 \times 3$, 32 filtros & $32 \times 32 \times 32$ & 9.216\\
+BatchNorm + ReLU & 32 canais & $32 \times 32 \times 32$ & 64\\
+MaxPooling 1 & $2 \times 2$ & $32 \times 16 \times 16$ & 0\\
+Conv2D 3 & $3 \times 3$, 64 filtros & $64 \times 16 \times 16$ & 18.432\\
+BatchNorm + ReLU & 64 canais & $64 \times 16 \times 16$ & 128\\
+Conv2D 4 & $3 \times 3$, 64 filtros & $64 \times 16 \times 16$ & 36.864\\
+BatchNorm + ReLU & 64 canais & $64 \times 16 \times 16$ & 128\\
+MaxPooling 2 & $2 \times 2$ & $64 \times 8 \times 8$ & 0\\
+Conv2D 5 & $3 \times 3$, 128 filtros & $128 \times 8 \times 8$ & 73.728\\
+BatchNorm + ReLU & 128 canais & $128 \times 8 \times 8$ & 256\\
+Conv2D 6 & $3 \times 3$, 128 filtros & $128 \times 8 \times 8$ & 147.456\\
+BatchNorm + ReLU & 128 canais & $128 \times 8 \times 8$ & 256\\
+MaxPooling 3 & $2 \times 2$ & $128 \times 4 \times 4$ & 0\\
+AdaptiveAvgPool2D & $1 \times 1$ & $128 \times 1 \times 1$ & 0\\
+Flatten & Vetor de características & $128$ & 0\\
+Dropout & Taxa de 0,5 & $128$ & 0\\
+Linear 1 + ReLU & $128 \rightarrow 256$ & $256$ & 33.024\\
+Linear 2 & $256 \rightarrow 10$ & $10$ & 2.570\\
+\midrule
+Total & & & 323.050\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Hiperparâmetros de treinamento}
+
+Além da definição da arquitetura, foram estabelecidos hiperparâmetros responsáveis por controlar o processo de treinamento da CNN própria. Para garantir maior consistência na execução dos experimentos, foi utilizada uma configuração fixa como ponto de partida, permitindo avaliar as modificações arquiteturais sem alterar simultaneamente os principais parâmetros de treinamento.
+
+O otimizador escolhido foi o Adam, com taxa de aprendizado (\textit{learning rate}) inicial de 0,001. Esse algoritmo adapta individualmente as taxas de atualização dos parâmetros da rede, considerando estimativas dos momentos dos gradientes. Também foi utilizado um fator de decaimento de pesos (\textit{weight decay}) de 0,0001, como mecanismo de regularização para penalizar valores excessivamente elevados dos pesos.
+
+A função de perda adotada foi a \textit{CrossEntropyLoss}, adequada para tarefas de classificação multiclasse, como a classificação das dez categorias do CIFAR-10. O treinamento foi realizado em lotes (\textit{batches}) de 128 imagens, durante um total de 50 épocas.
+
+Para controlar a evolução da taxa de aprendizado ao longo do treinamento, foi utilizado o escalonador \textit{Cosine Annealing}, que reduz progressivamente esse valor seguindo uma trajetória baseada na função cosseno. Essa estratégia permite iniciar o treinamento com atualizações maiores e reduzi-las gradualmente, favorecendo ajustes mais refinados dos parâmetros nas etapas finais.
+
+Em relação ao pré-processamento, foi aplicada a normalização específica do conjunto CIFAR-10, além de técnicas de aumento de dados (\textit{data augmentation}) durante o treinamento. O redimensionamento das imagens foi desativado, uma vez que o conjunto já apresenta resolução de $32 \times 32$ pixels, compatível com a entrada da arquitetura proposta. Por fim, foi definida a semente aleatória 42, buscando favorecer a reprodutibilidade dos experimentos.
+
+\begin{table}[H]
+\centering
+\caption{Hiperparâmetros utilizados no treinamento da CNN própria.}
+\label{tab:hiperparametros}
+\small
+\begin{tabular}{ll}
+\toprule
+Hiperparâmetro & Configuração\\
+\midrule
+Otimizador & Adam\\
+Taxa de aprendizado & 0,001\\
+Weight decay & 0,0001\\
+Função de perda & CrossEntropyLoss\\
+Batch size & 128\\
+Número de épocas & 50\\
+Escalonador & Cosine Annealing\\
+Aumento de dados & Ativado\\
+Normalização & CIFAR-10\\
+Semente aleatória & 42\\
+Redimensionamento & Não aplicado\\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -166,28 +224,45 @@ Adicionar linhas conforme necessário & & &\\
 % arquitetural, justifique e documente o ajuste. Discuta como cada alteração
 % permite investigar seu impacto no desempenho.
 
-[Descrição e justificativa dos experimentos arquiteturais.]
+A partir da arquitetura baseline apresentada, foram definidos quatro experimentos adicionais com o objetivo de investigar o impacto de diferentes modificações arquiteturais no desempenho da CNN própria. As alterações foram planejadas de forma isolada, modificando um parâmetro arquitetural por experimento e mantendo os demais componentes da rede inalterados em relação à configuração de referência.
+
+O primeiro experimento, denominado \textit{CNN profunda}, investiga o impacto do aumento da profundidade da rede. Para isso, a quantidade de estágios convolucionais foi ampliada de três para quatro. Com essa modificação, busca-se avaliar se a inclusão de um estágio adicional de convolução contribui para a extração de características mais complexas das imagens.
+
+O segundo experimento, denominado \textit{CNN larga}, avalia os efeitos do aumento da largura da rede. Nesse caso, a quantidade inicial de filtros foi elevada de 32 para 64, mantendo-se os três estágios convolucionais. Consequentemente, a quantidade de filtros nos estágios passa a ser de 64, 128 e 256. Essa alteração permite investigar se uma maior quantidade de mapas de características em cada estágio favorece a representação das informações presentes nas imagens.
+
+O terceiro experimento, denominado \textit{Dropout reduzido}, investiga a influência da taxa de regularização utilizada no classificador. Para isso, a taxa de Dropout foi reduzida de 0,5 para 0,2. O objetivo é avaliar como uma menor proporção de unidades desativadas durante o treinamento afeta o aprendizado da rede.
+
+[FALAR DO 4 EXPERIMENTO]
+
+Para garantir maior consistência na comparação, os experimentos utilizaram os mesmos hiperparâmetros de treinamento da configuração baseline. Dessa forma, cada experimento permite analisar uma modificação específica da arquitetura, reduzindo a influência de alterações simultâneas em diferentes componentes da rede. A configuração baseline é utilizada como referência para a comparação das variações propostas.
 
 % TABELA DE EXEMPLO: os experimentos listados são ilustrativos; substitua-os pelas
 % modificações realmente investigadas e ajuste a tabela ao seu protocolo.
+
 \begin{table}[H]
 \centering
-\caption{Exemplo de organização dos experimentos de modificação arquitetural.}
+\caption{Experimentos de modificação arquitetural da CNN própria.}
 \label{tab:experimentos}
 \small
 \begin{tabular}{clp{7cm}}
 \toprule
 ID & Configuração & Modificação em relação à baseline\\
 \midrule
-B0 & Baseline & Arquitetura de referência\\
-E1 & [Nome] & [Descrição da alteração]\\
-E2 & [Nome] & [Descrição da alteração]\\
-E3 & [Nome] & [Descrição da alteração]\\
+B0 & CNN baseline & Arquitetura de referência.\\
+
+E1 & CNN profunda & Aumento de três para quatro estágios convolucionais.\\
+
+E2 & CNN larga & Aumento de 32 para 64 filtros iniciais.\\
+
+E3 & Dropout reduzido & Redução da taxa de Dropout de 0,5 para 0,2.\\
+
+E4 & 4 EXPERIMENTO & DESCRIÇÃO.\\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \subsection{Modelos pré-treinados e transferência de aprendizado}
+
 % Instruções da especificação:
 % Descreva as arquiteturas utilizadas no transfer learning, a origem dos pesos
 % pré-treinados, a adaptação para as dez classes do CIFAR-10 e o pré-processamento.
@@ -195,7 +270,16 @@ E3 & [Nome] & [Descrição da alteração]\\
 % congeladas e quais foram treinadas. Informe os hiperparâmetros e justifique as
 % decisões tomadas sempre que possível.
 
-[Descrição das arquiteturas pré-treinadas e das estratégias de treinamento.]
+\subsubsection{Arquitetura 1 - Miguel}
+
+\subsubsection{MobileNetV2}
+% A pessoa 4 descreve a arquitetura 1 em outra subsubsection desta mesma seção.
+
+A segunda arquitetura é a MobileNetV2 \cite{sandler2018mobilenetv2}, com os pesos \texttt{IMAGENET1K\_V1} do ImageNet. A rede usa blocos residuais invertidos: uma convolução $1\times1$ expande os canais, uma convolução depthwise filtra cada canal e uma convolução $1\times1$ final, sem ativação, projeta o bloco de volta a uma representação compacta. A última camada linear original, de 1280 para 1000 classes, foi substituída por uma camada de 1280 para 10. O Dropout de taxa 0,2 que a antecede foi mantido. A arquitetura tem 2.236.682 parâmetros.
+
+A entrada foi redimensionada para $224\times224$ e normalizada com a média $(0{,}485, 0{,}456, 0{,}406)$ e o desvio-padrão $(0{,}229, 0{,}224, 0{,}225)$ do ImageNet. Os pesos foram treinados nessa resolução. Em $32\times32$, o primeiro bloco, de passo 2, reduziria o mapa espacial cedo demais. O aumento de dados continua o do protocolo comum, espelhamento horizontal e recorte aleatório de $32\times32$, aplicado antes do redimensionamento e apenas no treinamento. Otimizador, taxa de aprendizado, \textit{weight decay}, lote, épocas, escalonador, semente e função de perda são os da CNN própria. A mudança de resolução e de normalização é a adaptação exigida pelos pesos do ImageNet.
+
+Foram comparadas quatro estratégias. No corpo congelado, só a camada linear nova recebe gradiente, 12.810 parâmetros. O restante permanece com os pesos do ImageNet, e o BatchNorm dessas camadas fica em modo de avaliação, porque o laço de treino chama \texttt{train()} a cada época. No descongelamento parcial, além da camada nova, são treinados os blocos a partir de \texttt{features[14]}: o estágio de 160 canais, o bloco de 320 canais e a convolução $1\times1$ final. São 1.694.154 parâmetros treináveis. No ajuste fino, os 2.236.682 parâmetros partem dos pesos do ImageNet. No treino do zero, a mesma rede inteira parte de pesos aleatórios. Em todas, o checkpoint guardado é o da maior acurácia de validação.
 
 \subsection{Métricas e ambiente experimental}
 % Instruções da especificação:
@@ -235,34 +319,69 @@ experimentos finais].
 % - Como as alterações afetaram overfitting/underfitting e a generalização?
 % Os resultados de teste não devem ser usados para escolher modelos ou hiperparâmetros.
 
-[Apresente e discuta os resultados dos experimentos da CNN própria.]
+Os três modelos foram treinados com a mesma configuração de otimização e
+selecionados pela acurácia de validação. A CNN baseline atingiu 89,18\%, enquanto
+a CNN profunda alcançou 90,64\% e a CNN larga obteve o melhor resultado, 91,50\%.
+Em relação à baseline, os ganhos foram de 1,46 e 2,32 pontos percentuais,
+respectivamente. Assim, aumentar a capacidade da rede melhorou a acurácia de
+validação neste conjunto de experimentos, e o aumento da largura produziu o
+maior ganho.
 
-% TABELA DE EXEMPLO: inclua apenas métricas e observações pertinentes aos
-% experimentos realizados; os campos e as colunas podem ser alterados.
+Esse ganho veio acompanhado de um custo maior. A baseline tem 323.050
+parâmetros, contra 1.241.578 na rede profunda e 1.214.666 na larga. Os tempos
+de treinamento foram de aproximadamente 14,8, 15,5 e 16,4 minutos,
+respectivamente; as três execuções registram uma Tesla T4. A diferença entre
+acurácia de treinamento e validação no checkpoint selecionado também cresceu:
+3,61 pontos percentuais na baseline, 6,98 na profunda e 7,41 na larga. Isso
+sugere maior ajuste aos dados de treinamento nas arquiteturas de maior
+capacidade, embora elas ainda tenham obtido melhor acurácia de validação.
+
+Os checkpoints correspondem às épocas de melhor validação: 44 para a baseline,
+47 para a profunda e 49 para a larga. Portanto, a comparação usa o melhor
+checkpoint de cada execução, e não necessariamente os pesos da última época.
+Com base exclusivamente na validação, a CNN larga é a configuração selecionada
+entre essas três; a avaliação no conjunto de teste deve ser reportada
+separadamente.
+
 \begin{table}[H]
 \centering
-\caption{Exemplo de apresentação dos resultados de validação da CNN própria.}
+\caption{Resultados de validação dos experimentos da CNN própria.}
 \label{tab:resultados_cnn}
 \small
-\begin{tabular}{lrrrl}
+\begin{tabular}{lrrrr}
 \toprule
-Modelo & Accuracy (\%) & Parâmetros & Tempo de treino & Observações\\
+Modelo & Acurácia (\%) & Melhor época & Parâmetros & Treino (min)\\
 \midrule
-Baseline & [ ] & [ ] & [ ] & [ ]\\
-E1 & [ ] & [ ] & [ ] & [ ]\\
-E2 & [ ] & [ ] & [ ] & [ ]\\
-E3 & [ ] & [ ] & [ ] & [ ]\\
+Baseline & 89,18 & 44 & 323.050 & 14,8\\
+Profunda & 90,64 & 47 & 1.241.578 & 15,5\\
+Larga & 91,50 & 49 & 1.214.666 & 16,4\\
+Dropout & X & X & X & X\\
+EXPERIMENTO 4 & X & X & X & X\\
 \bottomrule
 \end{tabular}
 \end{table}
 
-% Exemplo de inserção de figura; substitua o caminho pelo arquivo real.
-% \begin{figure}[H]
-%     \centering
-%     \includegraphics[width=0.85\linewidth]{figuras/curvas_cnn.pdf}
-%     \caption{Curvas de treinamento e validação da CNN.}
-%     \label{fig:curvas_cnn}
-% \end{figure}
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/cnn_baseline_accuracy.pdf}
+        \caption{Baseline.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/cnn_deep_accuracy.pdf}
+        \caption{CNN profunda.}
+    \end{subfigure}
+
+    \vspace{0.4em}
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/cnn_wide_accuracy.pdf}
+        \caption{CNN larga.}
+    \end{subfigure}
+    \caption{Acurácia de treinamento e validação por época para os três
+    experimentos da CNN própria.}
+    \label{fig:cnn_accuracy}
+\end{figure}
 
 \subsection{Resultados de transferência de aprendizado}
 % Instruções da especificação:
@@ -275,7 +394,61 @@ E3 & [ ] & [ ] & [ ] & [ ]\\
 %   tiver sido realizada;
 % - desempenho por classe, custo computacional e limitações observadas.
 
-[Apresente e discuta os resultados dos modelos pré-treinados.]
+\subsubsection{Arquitetura 1 - Miguel}
+
+\subsubsection{MobileNetV2}
+% A pessoa 4 discute a arquitetura 1 em outra subsubsection.
+
+A Tabela~\ref{tab:mobilenet} resume as quatro estratégias. A seleção pela validação fica com o ajuste fino, com 95,86\% na época 47. Descongelar camadas elevou o resultado de 88,30\%, com o corpo congelado, para 95,18\% no descongelamento parcial e 95,86\% no ajuste fino. O treino do zero chegou a 92,90\% e ficou abaixo das duas estratégias que partem do ImageNet, embora treine os mesmos 2.236.682 parâmetros do ajuste fino e gaste o mesmo tempo.
+
+\begin{table}[H]
+\centering
+\caption{Validação da MobileNetV2 no CIFAR-10. A inferência é o tempo médio por imagem.}
+\label{tab:mobilenet}
+\small
+\begin{tabular}{lrrrrl}
+\toprule
+Estratégia & Acurácia (\%) & Época & Treináveis & Treino (min) & Máquina\\
+\midrule
+Corpo congelado & 88,30 & 29 & 12.810 & 86,7 & Colab, Tesla T4\\
+Treino do zero & 92,90 & 42 & 2.236.682 & 148,4 & Kaggle, Tesla T4\\
+Descongelamento parcial & 95,18 & 50 & 1.694.154 & 59,8 & Kaggle, Tesla T4\\
+Ajuste fino & 95,86 & 47 & 2.236.682 & 148,4 & Kaggle, Tesla T4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+O corpo congelado estabilizou na época 29, perto de 88\%, e as épocas seguintes não melhoraram a validação. A rede já extraía características úteis, mas a camada nova não compensa filtros presos às 1000 classes do ImageNet. O descongelamento parcial subiu até 95,18\%. O máximo ocorreu na época 50, com as últimas épocas entre 94,98\% e 95,18\%, então a curva já estava estável. O ajuste fino superou esse valor na época 47. As épocas 48 e 49 ficaram em 95,84\%, e a 50 em 95,72\%. A acurácia de treinamento nessa execução chegou a 99,97\% na última época, enquanto a validação permaneceu em 95,86\%: o checkpoint usado é o da época 47, não o da última. O treino do zero começou em 57,94\% na primeira época, contra 86,98\% do ajuste fino, e o máximo foi na época 42.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/p5_mobilenetv2_frozen_accuracy.pdf}
+        \caption{Corpo congelado.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/p5_mobilenetv2_partial_accuracy.pdf}
+        \caption{Descongelamento parcial.}
+    \end{subfigure}
+
+    \vspace{0.4em}
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/p5_mobilenetv2_finetune_accuracy.pdf}
+        \caption{Ajuste fino.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\linewidth}
+        \includegraphics[width=\linewidth]{figuras/p5_mobilenetv2_scratch_accuracy.pdf}
+        \caption{Treino do zero.}
+    \end{subfigure}
+    \caption{Acurácia de treinamento e validação da MobileNetV2.}
+    \label{fig:mobilenet_acc}
+\end{figure}
+
+Na validação do ajuste fino, cada classe tem 500 imagens. Caminhão (98,8\%), automóvel (98,2\%) e navio (97,6\%) foram as mais fáceis. Cachorro (91,6\%), gato (91,8\%) e pássaro (93,8\%) foram as mais difíceis. A troca principal é entre cachorro e gato: 32 cachorros foram preditos como gato e 17 gatos como cachorro. Pássaro também se confunde com gato e com avião.
+
+A inferência ficou em 0,94 ms por imagem nas quatro estratégias. Na previsão, a rede inteira sempre é executada, e congelar camadas não reduz esse tempo. O tempo de treino muda. O descongelamento parcial levou 59,8 min. O ajuste fino e o treino do zero levaram 148,4 min cada, porque o gradiente atravessa os blocos iniciais, que operam em mapas de 112$\times$112 e 56$\times$56. O corpo congelado levou 86,7 min no Colab. As quatro medições usam uma Tesla T4, mas o \textit{frozen} rodou no Colab com PyTorch 2.14.1 e as outras três no Kaggle com PyTorch 2.11.0, ambos em Python 3.13.16 e CUDA 13.0. Os tempos de treino dessas máquinas não entram na mesma comparação. A contagem de parâmetros e a acurácia, sim.
 
 % TABELA DE EXEMPLO: adapte as linhas às arquiteturas e estratégias efetivamente
 % avaliadas; não é necessário manter todas as colunas sugeridas.
@@ -309,7 +482,34 @@ Modelo 2 & [Estratégia 2] & [ ] & [ ] & [ ]\\
 % - se há relação clara entre complexidade computacional e desempenho.
 % Explique os resultados; não se limite a apresentar métricas e tabelas.
 
-[Apresente a comparação final e discuta os resultados.]
+As três configurações desta seção foram escolhidas pela maior acurácia de validação de cada abordagem. Só depois dessa escolha elas foram medidas nas 10.000 imagens oficiais de teste. As outras variantes da CNN, as outras estratégias da arquitetura 1 e as outras estratégias da MobileNetV2 permanecem nas seções anteriores, com resultado de validação.
+
+\begin{table}[H]
+\centering
+\caption{Configurações selecionadas pela validação e avaliadas no conjunto de teste.}
+\label{tab:teste}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}p{6.2cm}rrr@{}}
+\toprule
+Abordagem & Acurácia (\%) & Parâmetros & Inferência \\
+\midrule
+CNN própria & [ ] & [ ] & [ ] \\
+Arquitetura 1 & [ ] & [ ] & [ ] \\
+MobileNetV2, ajuste fino & 95,49 & 2.236.682 & 0,95 ms \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+[Pessoa 3: escreva a acurácia de teste da CNN selecionada e a diferença em relação à validação dela.] [Pessoa 4: escreva a acurácia de teste da arquitetura 1 e a diferença em relação à validação dela.] No teste, a MobileNetV2 com ajuste fino obteve 95,49\%. Na validação, a mesma configuração tinha obtido 95,86\%. A diferença de 0,37 ponto mostra que a escolha feita na validação se manteve em imagens que não participaram dela.
+
+A CNN selecionada tem [Pessoa 2: número de parâmetros] parâmetros e [Pessoa 3: acurácia de teste]\% no teste. A arquitetura 1 selecionada tem [Pessoa 4: número de parâmetros] parâmetros e [Pessoa 4: acurácia de teste]\%. A MobileNetV2 selecionada tem 2.236.682 parâmetros e 95,49\%. [Pessoa 2: diga se a maior acurácia acompanhou a maior quantidade de parâmetros, comparando a CNN, a arquitetura 1 e a MobileNetV2, nesta ordem.]
+
+[Pessoa 3: descreva as classes mais difíceis e os pares confundidos da CNN.] [Pessoa 3: faça o mesmo para a arquitetura 1.] Na MobileNetV2, cada classe do teste tem 1.000 imagens. Automóvel (98,0\%), navio (97,4\%) e cavalo (97,2\%) foram as mais fáceis. Gato (90,4\%), cachorro (91,7\%) e pássaro (94,3\%) foram as mais difíceis. A troca principal foi entre gato e cachorro: 52 cachorros classificados como gato e 37 gatos classificados como cachorro. Entre os veículos, 22 caminhões foram classificados como automóvel e 14 automóveis como caminhão.
+
+[Pessoa 4: escreva as vantagens e as limitações do transfer learning. Trate primeiro a arquitetura 1 e depois a MobileNetV2. Se a arquitetura 1 tiver sido treinada do zero, compare esse resultado com o uso dos pesos do ImageNet. Na MobileNetV2, o ajuste fino chegou a 95,86\% de validação, o descongelamento parcial a 95,18\% e o treino do zero a 92,90\%.]
+
+O custo computacional não segue a mesma ordem da acurácia. A CNN selecionada levou [Pessoa 3: tempo de treino e nome da máquina] e a inferência foi de [Pessoa 3: tempo por imagem]. A arquitetura 1 selecionada levou [Pessoa 4: tempo de treino e nome da máquina] e a inferência foi de [Pessoa 4: tempo por imagem]. Na MobileNetV2, o ajuste fino treinou 2.236.682 parâmetros em 148,4 min numa Tesla T4 do Kaggle, com PyTorch 2.11.0. A inferência foi de 0,95 ms por imagem. O descongelamento parcial, que não foi ao teste, ficou 0,68 ponto abaixo na validação e treinou em 59,8 min, com 1.694.154 parâmetros treináveis. O treino do zero usou os mesmos 2.236.682 parâmetros e os mesmos 148,4 min, com 92,90\% de validação. O corpo congelado foi medido em outra máquina, uma Tesla T4 do Colab com PyTorch 2.14.1, e levou 86,7 min para 88,30\% de validação. Nas quatro estratégias a inferência ficou em torno de 0,94 ms, porque na previsão a rede inteira é executada. [Comparar os três tempos da CNN, da arquitetura 1 e da MobileNetV2 somente se as máquinas forem as mesmas. Se forem diferentes, o texto deve nomear cada uma.]
 
 % TABELA DE EXEMPLO: compare as configurações finais selecionadas com base na
 % validação. Adapte as métricas e as linhas às abordagens realmente avaliadas.
@@ -351,7 +551,16 @@ Arquitetura 2 e estratégia & [ ] & [ ] & [ ]\\
 % - possíveis extensões ou experimentos futuros.
 % Não introduza resultados novos nesta seção.
 
-[Escreva a conclusão conforme as instruções acima.]
+
+O trabalho comparou uma CNN própria e duas arquiteturas pré-treinadas no CIFAR-10. As três abordagens usaram a mesma divisão de 45.000 imagens de treinamento e 5.000 de validação, e os mesmos hiperparâmetros de otimização. O conjunto oficial de teste, com 10.000 imagens, só foi usado depois que a validação escolheu uma configuração de cada abordagem.
+
+[Pessoa 3: uma frase com a configuração vencedora da CNN e a acurácia de teste dela.] [Pessoa 4: uma frase com a arquitetura 1, a estratégia vencedora e a acurácia de teste dela.] Na MobileNetV2, a validação escolheu o ajuste fino, com 95,86\%. No teste, essa configuração obteve 95,49\%. A diferença de 0,37 ponto indica que a escolha se manteve em imagens que não participaram dela.
+
+Na MobileNetV2, partir do ImageNet superou o treino do zero. O ajuste fino chegou a 95,86\% de validação, o descongelamento parcial a 95,18\% e o treino do zero a 92,90\%. Deixar o corpo congelado limitou o resultado a 88,30\%. Descongelar as últimas etapas recuperou a maior parte do ganho. Treinar a rede inteira acrescentou menos de um ponto e mais do que dobrou o tempo em relação ao descongelamento parcial. A inferência permaneceu em torno de 0,94 ms por imagem nas quatro estratégias, porque na previsão a rede inteira é executada. Gato e cachorro foram o par mais confundido no teste.
+
+[Pessoa 2 e pessoa 4: comparem, nesta ordem, a CNN, a arquitetura 1 e a MobileNetV2 quanto à acurácia de teste, ao número de parâmetros e ao tempo. Digam se a maior rede foi também a mais precisa.]
+
+A principal limitação da comparação de tempo é que o corpo congelado da MobileNetV2 foi treinado no Colab, com PyTorch 2.14.1, e as outras três estratégias no Kaggle, com PyTorch 2.11.0. As duas máquinas são Tesla T4, mas os tempos de treino não se comparam direto. O estudo usa uma única semente e 50 épocas fixadas para todo o grupo. A taxa de aprendizado 0,001, adequada à CNN própria, é alta para um ajuste fino que já parte de pesos treinados. Uma extensão natural é repetir esse ajuste com taxa menor e na mesma máquina das demais medições.
 
 % ============================================================
 \section*{Contribuição individual}
@@ -361,9 +570,10 @@ Arquitetura 2 e estratégia & [ ] & [ ] & [ ]\\
 
 \begin{itemize}[leftmargin=1.2cm,noitemsep,topsep=2pt]
     \item \textbf{[Nome do integrante 1]:} [Contribuições.]
-    \item \textbf{[Nome do integrante 2]:} [Contribuições.]
+    \item \textbf{Vinicius Campos Priamo:} Implementação da CNN
+    própria em PyTorch e hiperparâmetros; configuração e execução dos experimentos baseline, profundo e largo; análise comparativa dos resultados.
     \item \textbf{[Nome do integrante 3]:} [Contribuições.]
-    \item \textbf{[Nome do integrante 4, se aplicável]:} [Contribuições.]
+    \item \textbf{Caio de Alvarenga Ribeiro:} MobileNetV2 no CIFAR-10, treino das quatro estratégias, avaliação de teste do ajuste fino, discussão desses resultados e custo computacional e conclusão.
 \end{itemize}
 
 % ============================================================
