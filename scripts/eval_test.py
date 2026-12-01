@@ -1,7 +1,8 @@
 """Avalia no conjunto de teste um checkpoint escolhido pela validação.
 
 Não treina e não escolhe estratégia. A CNN usa 32 pixels e a normalização do
-CIFAR-10. A MobileNetV2 usa 224 pixels e a normalização do ImageNet.
+CIFAR-10. A MobileNetV2 e a ResNet18 usam 224 pixels e a normalização do
+ImageNet.
 """
 
 import argparse
@@ -20,6 +21,7 @@ from src.evaluate import confusion_matrix_from, evaluate
 from src.models.cnn import BaselineCNN
 from src.train import resolve_device
 from src.transfer import STRATEGIES, MobileNetV2CIFAR
+from src.transfer_resnet import ResNet18CIFAR
 from src.utils import set_seed
 
 CIFAR10_CLASSES = (
@@ -48,7 +50,7 @@ def parse_args() -> argparse.Namespace:
         description="Mede um checkpoint no conjunto de teste do CIFAR-10."
     )
     parser.add_argument("--checkpoint", type=Path, required=True)
-    parser.add_argument("--model", choices=("mobilenet", "cnn"), default="mobilenet")
+    parser.add_argument("--model", choices=("mobilenet", "resnet18", "cnn"), default="mobilenet")
     parser.add_argument("--strategy", choices=STRATEGIES, default="finetune")
     parser.add_argument("--experiment", choices=tuple(CNN_ARCHITECTURES), default="cnn_baseline")
     return parser.parse_args()
@@ -63,6 +65,16 @@ def build_model(args: argparse.Namespace) -> tuple[torch.nn.Module, object]:
             num_workers=0,
         )
         model = MobileNetV2CIFAR(strategy=args.strategy, pretrained=False)
+        return model, config
+
+    if args.model == "resnet18":
+        config = replace(
+            own_cnn_config(f"p4_resnet18_{args.strategy}"),
+            resize=224,
+            normalization="imagenet",
+            num_workers=0,
+        )
+        model = ResNet18CIFAR(strategy=args.strategy, pretrained=False)
         return model, config
 
     config = replace(own_cnn_config(args.experiment), num_workers=0)
