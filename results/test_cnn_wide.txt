@@ -1,0 +1,30 @@
+# Avaliação no conjunto de teste (10.000 imagens oficiais do CIFAR-10)
+# Modelo: CNN larga (E2), selecionada pela acurácia de validação (91,50%)
+# Comando: python scripts/eval_test.py --model cnn --experiment cnn_wide --checkpoint checkpoints/cnn_wide_best.pt
+# Avaliação executada uma única vez, após a seleção pela validação.
+# Ordem das classes (linhas = real, colunas = previsto): avião, automóvel, pássaro, gato, cervo, cachorro, sapo, cavalo, navio, caminhão
+
+Acurácia de teste: 0.9116
+Perda de teste: 0.4048935819149017
+Matriz de confusão:
+[[924   5  19   3   4   1   2   2  26  14]
+ [  9 952   0   1   1   0   1   1  10  25]
+ [ 23   0 885  23  24  14  17   8   4   2]
+ [ 10   2  25 813  23  82  18  16   5   6]
+ [  4   1  24  19 912  11  10  17   2   0]
+ [  6   0  12  77  14 873   3  13   1   1]
+ [  4   1  22  20  10   4 932   4   0   3]
+ [  9   0  13  13  13  25   0 924   1   2]
+ [ 26   5   2   4   1   0   2   0 954   6]
+ [ 11  24   0   5   1   0   1   1  10 947]]
+Acurácia por classe:
+  avião: 0.9240
+  automóvel: 0.9520
+  pássaro: 0.8850
+  gato: 0.8130
+  cervo: 0.9120
+  cachorro: 0.8730
+  sapo: 0.9320
+  cavalo: 0.9240
+  navio: 0.9540
+  caminhão: 0.9470
