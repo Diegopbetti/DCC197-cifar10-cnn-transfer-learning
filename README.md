@@ -166,6 +166,18 @@ salvos em `results/runs/`, os gráficos em `results/plots/` e o melhor checkpoin
 em `checkpoints/`. Como cada treino usa 50 épocas e o conjunto completo, a
 execução pode levar vários minutos por modelo, especialmente em CPU.
 
+O script acima já inclui o dropout 0.2 como `cnn_dropout`. A reexecução usada
+no relatório e a rede sem BatchNorm ficam em scripts separados e gravam outros
+nomes:
+
+```powershell
+python scripts/run_p3_dropout.py
+python scripts/run_p3_no_batchnorm.py
+```
+
+O primeiro salva `p3_dropout_rerun`. O segundo salva `p3_no_batchnorm`, a
+baseline com `use_batch_norm=False`.
+
 Para testar somente o formato dos logits (entrada CIFAR-10 produzindo 10
 saídas), sem treinar:
 
@@ -177,6 +189,49 @@ Para executar todos os testes do repositório:
 
 ```powershell
 python -m unittest discover -s tests
+```
+
+## ResNet18
+
+A ResNet18 da Pessoa 4 está definida em `src/transfer_resnet.py`. O treino usa
+os mesmos hiperparâmetros da CNN própria: seed 42, Adam com learning rate
+`0.001`, weight decay `0.0001`, batch 128, 50 épocas, scheduler cosine,
+augmentation e `CrossEntropyLoss`. A entrada muda para 224×224 com a
+normalização do ImageNet, porque os pesos `IMAGENET1K_V1` foram treinados
+assim. A última camada linear passa de 1000 para 10 classes.
+
+Com o ambiente virtual ativado e a partir da raiz do repositório, rode uma
+estratégia:
+
+```powershell
+python scripts/run_resnet18_experiments.py frozen
+python scripts/run_resnet18_experiments.py partial
+python scripts/run_resnet18_experiments.py finetune
+python scripts/run_resnet18_experiments.py scratch
+```
+
+Sem argumento, o script treina as quatro, nesta ordem. A primeira execução com
+pesos do ImageNet baixa o arquivo do modelo.
+
+| Estratégia | O que é treinado |
+|---|---|
+| `frozen` | Só a camada nova, 5.130 parâmetros. O BatchNorm congelado permanece em avaliação. |
+| `partial` | O último estágio (`layer4`), mais a camada nova: 8.398.858 parâmetros. |
+| `finetune` | Os 11.181.642 parâmetros, a partir dos pesos do ImageNet. |
+| `scratch` | Os 11.181.642 parâmetros, a partir de pesos aleatórios. |
+
+Os nomes dos experimentos são `p4_resnet18_frozen`, `p4_resnet18_partial`,
+`p4_resnet18_finetune` e `p4_resnet18_scratch`. Cada um grava o JSON em
+`results/runs/`, as curvas em `results/plots/` e o checkpoint da melhor
+validação em `checkpoints/`. Em 224×224, uma estratégia de 50 épocas leva cerca
+de 80 a 130 minutos numa Tesla T4. Na CPU do Windows o mesmo treino não é
+prático.
+
+Para testar o formato da saída e quais parâmetros ficam treináveis, sem baixar
+os pesos do ImageNet:
+
+```powershell
+python scripts/test_transfer_resnet.py
 ```
 
 ## MobileNetV2
@@ -225,26 +280,24 @@ python -m unittest tests.test_transfer
 ## Avaliação no conjunto de teste
 
 `scripts/eval_test.py` mede um checkpoint já escolhido pela validação. Não
-treina e não compara estratégias. Use somente a melhor CNN própria, a melhor
-estratégia da arquitetura 1 e a melhor estratégia da MobileNetV2.
-
-O checkpoint do ajuste fino da MobileNetV2, a partir da raiz do repositório:
+treina e não compara estratégias. No relatório, o conjunto de teste foi usado
+só nestas três configurações, uma por abordagem:
 
 ```powershell
+python scripts/eval_test.py --model cnn --experiment cnn_wide --checkpoint checkpoints/cnn_wide_best.pt
+python scripts/eval_test.py --model resnet18 --strategy finetune --checkpoint checkpoints/p4_resnet18_finetune_best.pt
 python scripts/eval_test.py --checkpoint checkpoints/p5_mobilenetv2_finetune_best.pt
 ```
 
-O padrão desse comando é `--model mobilenet --strategy finetune`, com entrada
-224×224 e normalização ImageNet. Para uma CNN já selecionada:
+O terceiro comando usa o padrão `--model mobilenet --strategy finetune`. A CNN
+fica em 32×32 com a normalização do CIFAR-10. A ResNet18 e a MobileNetV2 ficam
+em 224×224 com a normalização do ImageNet. `--experiment` aceita
+`cnn_baseline`, `cnn_deep`, `cnn_wide` e `cnn_dropout`. `--strategy` aceita
+`frozen`, `partial`, `finetune` e `scratch`.
 
-```powershell
-python scripts/eval_test.py --model cnn --experiment cnn_baseline --checkpoint checkpoints/cnn_baseline_best.pt
-```
-
-`--experiment` aceita `cnn_baseline`, `cnn_deep`, `cnn_wide` e `cnn_dropout`.
 A primeira execução baixa o CIFAR-10 oficial de teste, se `data/` ainda não
-tiver o conjunto. O script imprime a acurácia, a perda e a matriz de confusão.
-Arquivos `.pt` não entram no Git.
+tiver o conjunto. O script imprime a acurácia, a perda, a matriz de confusão e
+a acurácia por classe. Arquivos `.pt` não entram no Git.
 
 ## Nomes de experimentos
 
